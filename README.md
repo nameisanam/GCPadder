@@ -31,3 +31,4 @@ struct NETPADData {
 	uint8_t triggerR;
 } paddata;
 ```
+## [changelog](CHANGELOG.md)
