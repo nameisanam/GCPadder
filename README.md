@@ -1,25 +1,44 @@
-# GCPadder
+# GCPadder (rumble fork)
 
-GCPadder is a utility that allows you to send your GameCube controller's inputs to your computer from your modded Wii, either wirelessly or using a USB Gecko. _(Performance is best on a stable ethernet connection or a USB Gecko.)_
+GCPadder lets you use your GameCube controller on your computer through a modded Wii, either over the network or with a USB Gecko.
 
-## [Download the Windows PC Client](https://github.com/InvoxiPlayGames/GCPadder/releases/latest) - requires [ViGEmBus](https://github.com/ViGEm/ViGEmBus/releases/latest).
+This is an unofficial fork of [GCPadder by InvoxiPlayGames](https://github.com/InvoxiPlayGames/GCPadder) that adds rumble. See the [changelog](CHANGELOG.md).
 
-## How to use:
+## What's new
 
-- Please make sure you have the [ViGEmBus driver](https://github.com/ViGEm/ViGEmBus/releases/latest) installed.
-- If you are using Windows 7, please make sure you have the [.NET Framework 4.5.2 Runtime](https://dotnet.microsoft.com/download/dotnet-framework/net452) installed.
-    - If you intend on using a USB Gecko, make sure you have [.NET Framework 4.0 Runtime](https://dotnet.microsoft.com/download/dotnet-framework/net40) installed as well as 4.5.2.
-    - Windows 8.1 and Windows 10 should come with these runtimes pre-installed, or should offer a download if they are not.
+- Analog rumble: the one on/off motor is pulsed to give different strengths (network mode only)
+- The PC client can reconnect without restarting the Wii app (network mode)
 
-1. Download the latest version of the [Wii Homebrew application and Windows PC client](https://github.com/InvoxiPlayGames/GCPadder/releases/latest).
-2. Launch the homebrew application and press the button corresponding with the connection method you want to use. Wait until it says 'Listening on...'.
-3. In the PC client, type in the IP address you see on your Wii's screen. The IP may already be filled in for you. The port is filled in automatically, in most cases there is no reason to touch this.
-   - If using a USB Gecko, select the USB Gecko option in the PC client.
-4. Click 'Connect' on the PC client, and if all goes well, an Xbox 360 Controller will appear to applications and games running on your PC with the inputs of your GameCube controller.
+Rumble needs a client that supports it. Right now that is [my Linux client](https://github.com/nameisanam/gcpadder-linux/tree/added-rumble-and-removed-libevdev). The original Windows client has no rumble.
 
-## For developers:
+## Building the Wii app
 
-The "protocol" used is very simple, send 0x09AD09AD to the UDP server/USB Gecko from your application, and the Wii will start reporting inputs at ~200Hz. The controller input format is shown below as a C structure:
+The downloads on the original project don't include rumble, so build this fork yourself:
+
+1. Set up [devkitPro pacman](https://devkitpro.org/wiki/devkitPro_pacman) and install `wii-dev`.
+2. Run `make` in this folder.
+3. Rename the `.dol` it creates to `boot.dol` and put it in `apps/gcpadder/` on your SD card or USB drive.
+
+## How to use (Linux)
+
+1. Start the app on the Wii and press A for network mode.
+2. Build and run the client with the IP shown on the Wii:
+
+```bash
+g++ -O2 -o gcpadder main.cpp
+sudo ./gcpadder <wii-ip>
+```
+
+## How to use (Windows, no rumble)
+
+1. Install [ViGEmBus](https://github.com/ViGEm/ViGEmBus/releases/latest) and download the [original PC client](https://github.com/InvoxiPlayGames/GCPadder/releases/latest). Older Windows versions may also need the .NET Framework runtime.
+2. Start the app on the Wii and choose a connection method.
+3. In the PC client, enter the IP shown on the Wii (or pick USB Gecko) and click **Connect**.
+
+## For developers
+
+Send the bytes `09 AD 09 AD` to the Wii on UDP port 2477 (or over USB Gecko). The Wii then sends controller data in this format (`buttons` is big-endian):
+
 ```c
 struct NETPADData {
 	uint16_t buttons;
@@ -31,4 +50,11 @@ struct NETPADData {
 	uint8_t triggerR;
 } paddata;
 ```
-## [changelog](CHANGELOG.md)
+
+Over the network, packets are sent when the input changes (at most about 200 per second), plus a periodic keepalive.
+
+**Rumble (network only):** send 1 byte with the strength, from 0 (off) to 255 (full). Repeat it every 100 ms while rumbling, otherwise the Wii stops the motor.
+
+## Credits
+
+Original app by InvoxiPlayGames, MIT licensed. The rumble code was mostly written by Claude, and reviewed and tested by me.
