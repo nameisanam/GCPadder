@@ -50,13 +50,40 @@ struct NETPADData {
 
 struct NETPADData old;
 
+#define MIN_TICKS 4    // shortest on/off stretch, in main loop passes
+#define FLOOR 51       // 20%: weaker requests are raised to this
+#define FULL_ABOVE 204 // 80%: stronger requests just stay on
+
+// Call once per main loop. Turns the on/off motor into pulses.
+static void rumble_tick(u8 strength) {
+	static int acc = 0, hold = 0, on = 0;
+	int want = 0;
+
+	if (strength == 0) {
+		acc = hold = 0;
+	} else {
+		if (strength < FLOOR) strength = FLOOR;
+		if (strength > FULL_ABOVE) strength = 255;
+		acc += strength - (on ? 255 : 0); // wanted minus delivered
+		if (hold > 0) { hold--; return; }
+		want = acc > 0;
+	}
+
+	if (want != on) {
+		on = want;
+		hold = MIN_TICKS - 1;
+		PAD_ControlMotor(0, on ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
+	}
+}
+
 static void stop_rumble(void) {
 	PAD_ControlMotor(0, PAD_MOTOR_STOP);
 }
 
-// 1 byte from the PC: 0 = motor off, anything else = on
+// 1 byte from the PC: rumble strength, 0 (off) to 255 (full)
 static void poll_pc(void) {
 	static int timer = 0;
+	static u8 strength = 0;
 	struct pollsd p = { .socket = sock, .events = POLLIN };
 	if (net_poll(&p, 1, 0) > 0 && (p.revents & POLLIN)) {
 		u8 msg[16];
@@ -64,14 +91,15 @@ static void poll_pc(void) {
 		u32 len = sizeof(from);
 		s32 n = net_recvfrom(sock, msg, sizeof(msg), 0, (struct sockaddr *)&from, &len);
 		if (n == 1) {
-			timer = msg[0] ? 100 : 0;
-			PAD_ControlMotor(0, msg[0] ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
+			strength = msg[0];
+			timer = strength ? 100 : 0;
 		} else if (n == 4 && memcmp(msg, "\x09\xAD\x09\xAD", 4) == 0) {
 			connected = from; // PC driver was restarted
 		}
 	}
 	// stop if the PC goes quiet (at least 0.5 s)
-	if (timer > 0 && --timer == 0) stop_rumble();
+	if (timer > 0 && --timer == 0) strength = 0;
+	rumble_tick(strength);
 }
 
 int main(int argc, char **argv) {
